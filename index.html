@@ -648,6 +648,7 @@ a{color:var(--blue);}
       </div>
 
       <div class="advanced-grid" id="advancedGrid"></div>
+      <div class="section-title">Rentabilidade por item <span class="hint">média gerencial · itens válidos · Facebook lançado</span></div><div class="advanced-grid" id="unitPainel"></div>
 
       <div class="section-title">Custo médio produto Reserva</div>
       <div class="advanced-grid" id="custoMedioGrid"></div>
@@ -939,7 +940,7 @@ a{color:var(--blue);}
         </div>
       </div>
 
-      <div class="section-title" style="margin-top:0;">Meta de ROAS</div>
+      <div class="section-title">Rentabilidade por item</div><div class="advanced-grid" id="unitGraficos"></div><div class="section-title" style="margin-top:0;">Meta de ROAS</div>
       <div class="card" style="margin-bottom:10px;">
         <p style="color:var(--muted); font-size:13px; margin-top:0;">Define a meta a partir de um mês — ela vale pros meses seguintes automaticamente, até você mudar de novo.</p>
         <div class="field-row" style="margin-bottom:8px;">
@@ -1465,6 +1466,8 @@ function exportarDre3CSV(){
   rows.push([]);
   linha('Lucro líquido', dataPerMonth.map(x=>csvNumero(x.d.lucroLiquido)));
   linha('ROI', dataPerMonth.map(x=>isFinite(x.d.roi) ? csvNumero(x.d.roi*100,1)+'%' : ''));
+  linha('Facebook por item', dataPerMonth.map(x=>x.d.manual.itensVendidos>0?csvNumero(x.d.facebookGasto/x.d.manual.itensVendidos):''));
+  linha('Lucro líquido por item', dataPerMonth.map(x=>x.d.manual.itensVendidos>0?csvNumero(x.d.lucroLiquido/x.d.manual.itensVendidos):''));
   linha('ROAS', dataPerMonth.map(x=>isFinite(x.d.roas) ? csvNumero(x.d.roas)+'x' : ''));
   linha('Média diária Ads no mês', dataPerMonth.map(x=>csvNumero(x.d.mediaDiariaAds)));
   linha('Margem/Gasto', dataPerMonth.map(x=>isFinite(x.d.margemGasto) ? csvNumero(x.d.margemGasto)+'x' : ''));
@@ -1763,7 +1766,7 @@ function aggregateGroupTotals(monthsList){
   const roasCaixa = facebookGasto>0 ? entradasMes/facebookGasto : NaN;
   const mediaDiariaAds = diasSomados>0 ? facebookGasto/diasSomados : 0;
   const custosTotal = GRUPOS_DRE3.reduce((a,g)=>a+totals[g],0);
-  const d = { manual: { vendasRealizadas, itensVendidos, faturamento, lucroBruto }, pctLucroBruto, lucroLiquido, roi, roas, mediaDiariaAds, margemGasto, roasCaixa, retiradasMes };
+  const d = { facebookGasto, manual: { vendasRealizadas, itensVendidos, faturamento, lucroBruto }, pctLucroBruto, lucroLiquido, roi, roas, mediaDiariaAds, margemGasto, roasCaixa, retiradasMes };
   return { totals, d, custosTotal };
 }
 
@@ -1810,6 +1813,8 @@ function renderDre3Meses(){
   const linhasResultado = [
     { label:'Lucro líquido', get:(x)=>x.d.lucroLiquido, fmt:fmtBRL, bold:true, sinal:true },
     { label:'ROI', get:(x)=>x.d.roi, fmt:fmtPct, bold:true, sinal:true },
+    { label:'Facebook por item', get:x=>unitRatio(x.d.facebookGasto,x.d.manual.itensVendidos), fmt:unitMoney },
+    { label:'Lucro líquido por item', get:x=>unitRatio(x.d.lucroLiquido,x.d.manual.itensVendidos), fmt:unitMoney },
     { label:'ROAS', get:(x)=>x.d.roas, fmt:fmtX, bold:true },
     { label:'Média diária Ads no mês', get:(x)=>x.d.mediaDiariaAds, fmt:fmtBRL, bold:true },
     { label:'Margem/Gasto', get:(x)=>x.d.margemGasto, fmt:fmtX, bold:true },
@@ -2057,6 +2062,7 @@ function renderPainel(){
     <div class="mini"><div class="label">Retiradas do proprietário no mês <span style="font-size:10.5px;">(fora do DRE, não reduz o lucro)</span></div><div class="value">${fmtBRL(d.retiradasMes)}</div></div>
   `;
 
+  document.getElementById('unitPainel').innerHTML = [...unitTiles({itensVendidos:d.manual.itensVendidos,vendas:d.manual.vendasRealizadas,faturamento:d.manual.faturamento,lucro:d.manual.lucroBruto},d.facebookGasto),['Lucro líquido por item',unitRatio(d.lucroLiquido,d.manual.itensVendidos)]].map(([l,v])=>`<div class="mini"><div class="label">${l}</div><div class="value">${unitMoney(v)}</div></div>`).join('');
   const custoMedioGrid = document.getElementById('custoMedioGrid');
   const fmtBRLorDash = (v) => isFinite(v) ? fmtBRL(v) : '—';
   custoMedioGrid.innerHTML = `
@@ -2458,7 +2464,7 @@ function aggregatePeriodo(months, computed){
   }, 0);
   const saldoPeriodo = totalEntradas - totalDespesasCaixa; // totalDespesasCaixa já inclui as retiradas
 
-  return { faturamento, lucroBruto, custos, lucroLiquido, roi, roas, saldoPeriodo, facebookGasto };
+  return { faturamento, lucroBruto, custos, lucroLiquido, roi, roas, saldoPeriodo, facebookGasto, itens:computed.reduce((a,d)=>a+Number(d.manual.itensVendidos||0),0), vendas:computed.reduce((a,d)=>a+Number(d.manual.vendasRealizadas||0),0) };
 }
 
 function renderGraficosHero(months, computed){
@@ -2476,6 +2482,7 @@ function renderGraficosHero(months, computed){
   roiEl.textContent = fmtPct(agg.roi);
   roiEl.className = 'value ' + (agg.roi>=0?'positive':'negative');
   document.getElementById('graficosKpiROAS').textContent = fmtX(agg.roas);
+  document.getElementById('unitGraficos').innerHTML = [...unitTiles({itensVendidos:agg.itens,vendas:agg.vendas,faturamento:agg.faturamento,lucro:agg.lucroBruto},agg.facebookGasto),['Lucro líquido por item',unitRatio(agg.lucroLiquido,agg.itens)]].map(([l,v])=>`<div class="mini"><div class="label">${l}</div><div class="value">${unitMoney(v)}</div></div>`).join('');
   document.getElementById('graficosKpiSaldoLabel').textContent = `Saldo de caixa — ${periodoLabel}`;
   const saldoEl = document.getElementById('graficosKpiSaldo');
   saldoEl.textContent = fmtBRLShort(agg.saldoPeriodo);
@@ -2798,6 +2805,7 @@ async function renderVendasDia(){
       <div class="kpi-tile"><div class="label">Itens vendidos</div><div class="value">${agg.totals.itensVendidos}</div></div>
       <div class="kpi-tile"><div class="label">Faturamento</div><div class="value">${fmtBRLShort(agg.totals.faturamento)}</div></div>
       <div class="kpi-tile"><div class="label">Lucro</div><div class="value">${fmtBRLShort(agg.totals.lucro)}</div></div>`;
+    document.getElementById('vdKpis').insertAdjacentHTML('beforeend',unitTiles(agg.totals,fbPeriodo(beginStr,endStr)).map(([l,v])=>`<div class="kpi-tile"><div class="label">${l}</div><div class="value">${unitMoney(v)}</div></div>`).join(''));
     const tbodyDias = document.querySelector('#vdTabelaDias tbody');
     tbodyDias.innerHTML = agg.porDia.length===0
       ? '<tr><td colspan="4" style="color:var(--muted);">Sem vendas no período.</td></tr>'
@@ -2941,6 +2949,13 @@ async function mktCarregar(){
   if(token !== mktReq) return null;
   return mktCache;
 }
+function unitRatio(v,n){ return Number(n)>0 ? Number(v)/Number(n) : NaN; }
+function unitMoney(v){ return Number.isFinite(v) ? fmtBRL(v) : '—'; }
+function fbPeriodo(ini,fim){ return Object.entries(mktFbMap()).filter(([dia])=>dia>=ini && dia<=fim).reduce((a,[,v])=>a+v,0); }
+function unitTiles(t,fb){
+  const n=t.itensVendidos;
+  return [['Facebook por venda',unitRatio(fb,t.vendas)],['Facebook por item',unitRatio(fb,n)],['Faturamento por item',unitRatio(t.faturamento,n)],['Lucro bruto por item',unitRatio(t.lucro,n)],['Contribuição após Ads/item',unitRatio(t.lucro-fb,n)]];
+}
 function mktFbMap(){
   const m = {};
   dre.expenses.forEach(e=>{ if(e.categoria==='Facebook' && isConsiderado(e)) m[e.data] = (m[e.data]||0) + Number(e.valor); });
@@ -2962,7 +2977,8 @@ function mktMontar(cache){
   const tot = mktSoma(cache, fb, dias);
   tot.ticket = tot.vendas>0 ? tot.fat/tot.vendas : NaN;
   tot.roas = tot.fb>0 ? tot.fat/tot.fb : NaN;
-  tot.custoVenda = tot.vendas>0 && tot.fb>0 ? tot.fb/tot.vendas : NaN;
+  tot.custoVenda = unitRatio(tot.fb,tot.vendas);
+  tot.custoItem = unitRatio(tot.fb,tot.itens);
   tot.vendasDia = tot.dias>0 ? tot.vendas/tot.dias : NaN;
   const eventos = mktEventosNoPeriodo();
   const marks = eventos.map((e,i)=>({ index: serie.findIndex(d=>d.data===e.data), num:i+1, cor:(MKT_TIPOS[e.tipo]||MKT_TIPOS.outro).cor }));
@@ -2998,6 +3014,9 @@ const MKT_LINHAS = [
   { k:'Lucro bruto por dia',   get:t=> t.lucro/t.dias,            fmt:fmtBRL,         alto:true  },
   { k:'Gasto Facebook por dia',get:t=> t.fb/t.dias,               fmt:fmtBRL,         alto:false, neutro:true },
   { k:'ROAS',                  get:t=> t.fb>0 ? t.fat/t.fb : NaN, fmt:fmtX,           alto:true  },
+  { k:'Facebook por item', get:t=>unitRatio(t.fb,t.itens), fmt:fmtBRL, alto:false },
+  { k:'Lucro bruto por item', get:t=>unitRatio(t.lucro,t.itens), fmt:fmtBRL, alto:true },
+  { k:'Contribuição após Ads/item', get:t=>unitRatio(t.lucro-t.fb,t.itens), fmt:fmtBRL, alto:true },
   { k:'Custo por venda (Facebook)', get:t=> (t.fb>0 && t.vendas>0) ? t.fb/t.vendas : NaN, fmt:fmtBRL, alto:false },
 ];
 function mktComparar(cache, fb, ev){
@@ -3147,6 +3166,7 @@ function renderMktKpis(D){
     <div class="kpi-tile"><div class="label">Gasto Facebook</div><div class="value">${fmtBRLShort(t.fb)}</div><div class="kpi-sub">${t.dias>0 ? fmtBRLShort(t.fb/t.dias) : '—'} por dia</div></div>
     <div class="kpi-tile"><div class="label">ROAS</div><div class="value">${fmtX(t.roas)}</div><div class="kpi-sub">faturamento ÷ Facebook</div></div>
     <div class="kpi-tile"><div class="label">Custo por venda</div><div class="value">${isFinite(t.custoVenda) ? fmtBRL(t.custoVenda) : '—'}</div><div class="kpi-sub">Facebook ÷ vendas</div></div>
+    ${unitTiles({itensVendidos:t.itens,vendas:t.vendas,faturamento:t.fat,lucro:t.lucro},t.fb).slice(1).map(([l,v])=>`<div class="kpi-tile"><div class="label">${l}</div><div class="value">${unitMoney(v)}</div></div>`).join('')}
     <div class="kpi-tile"><div class="label">Dias no período</div><div class="value">${t.dias}</div><div class="kpi-sub">${fmtDataBR(mktIni)} a ${fmtDataBR(mktFim)}</div></div>`;
   const dest = document.getElementById('mktDestaques');
   dest.innerHTML = D.destaques.length ? D.destaques.map(x=>`<div>${escHtml(x)}</div>`).join('') : '';
@@ -3354,6 +3374,8 @@ async function gerarRelatorioGerencial(){
       doc.text(doc.splitTextToSize(pdfTxt(k[2]), kw-6)[0] || '', x+4, yy+18.4);
     });
     py += 2*kh + 4 + 10;
+    garantir(38); titulo('Rentabilidade por item');
+    [...unitTiles({itensVendidos:d.manual.itensVendidos,vendas:d.manual.vendasRealizadas,faturamento:d.manual.faturamento,lucro:d.manual.lucroBruto},d.facebookGasto),['Lucro líquido por item',unitRatio(d.lucroLiquido,d.manual.itensVendidos)]].forEach(([l,v])=>paragrafo(l+': '+unitMoney(v),9,INK));
 
     // ---- leituras automáticas
     const leituras = [];
@@ -3486,6 +3508,8 @@ async function gerarRelatorioGerencial(){
     linhas.push({ k:'(-) Retiradas do proprietário', v:x3.map(x=>fmtBRL(x.d.retiradasMes)) });
     linhas.push({ k:'Lucro após retiradas', v:x3.map(x=>fmtBRL(x.d.lucroLiquido - x.d.retiradasMes)), b:true, cor:x3.map(x=>corLucro(x.d.lucroLiquido - x.d.retiradasMes)) });
     linhas.push({ k:'ROI', v:x3.map(x=>nd(x.d.roi, fmtPct)) });
+    linhas.push({ k:'Facebook por item', v:x3.map(x=>unitMoney(unitRatio(x.d.facebookGasto,x.d.manual.itensVendidos))) });
+    linhas.push({ k:'Lucro líquido por item', v:x3.map(x=>unitMoney(unitRatio(x.d.lucroLiquido,x.d.manual.itensVendidos))) });
     linhas.push({ k:'ROAS', v:x3.map(x=>nd(x.d.roas, fmtX)) });
     const rh = 5.8;
     garantir(8 + rh*(linhas.length+1) + 10);
@@ -3580,6 +3604,7 @@ async function mktGerarPdf(){
       ['Gasto Facebook', fmtBRLShort(t.fb), t.dias>0 ? `${fmtBRLShort(t.fb/t.dias)} por dia` : ''],
       ['ROAS', fmtX(t.roas), 'faturamento / Facebook'],
       ['Custo por venda', isFinite(t.custoVenda) ? fmtBRL(t.custoVenda) : '-', 'Facebook / vendas'],
+      ...unitTiles({itensVendidos:t.itens,vendas:t.vendas,faturamento:t.fat,lucro:t.lucro},t.fb).slice(1).map(([l,v])=>[l,unitMoney(v),'média por item válido']),
       ['Dias no período', String(t.dias), ''],
     ];
     const kw = (CW-3*4)/4, kh = 20;
@@ -3595,7 +3620,7 @@ async function mktGerarPdf(){
       doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(...MUTED);
       doc.text(pdfTxt(k[2]), x+4, yy+17.2);
     });
-    y += 2*kh + 4 + 10;
+    y += Math.ceil(kpis.length/4)*(kh+4) + 6;
 
     // destaques
     if(D.destaques.length){
@@ -3686,7 +3711,7 @@ async function mktGerarPdf(){
     titulo('Detalhe por dia');
     const colsD = [
       { h:'Data', w:24, a:'left' }, { h:'Dia', w:14, a:'left' }, { h:'Vendas', w:18, a:'right' }, { h:'Itens', w:18, a:'right' },
-      { h:'Faturamento', w:32, a:'right' }, { h:'Gasto FB', w:28, a:'right' }, { h:'ROAS', w:18, a:'right' }, { h:'Marc.', w:30, a:'right' },
+      { h:'Faturamento', w:32, a:'right' }, { h:'Gasto FB', w:28, a:'right' }, { h:'ROAS', w:18, a:'right' }, { h:'FB/item', w:22, a:'right' }, { h:'Marc.', w:8, a:'right' },
     ];
     const cabecalhoTabela = ()=>{
       doc.setFillColor(...AZUL); doc.rect(M, y-3.8, CW, 5.4, 'F');
@@ -3700,7 +3725,7 @@ async function mktGerarPdf(){
       if(y > H-20){ novaPagina(); cabecalhoTabela(); }
       if(i%2===0){ doc.setFillColor(253,248,232); doc.rect(M, y-3.8, CW, 5.4, 'F'); }
       const marcas = D.eventos.map((e,k)=> e.data===d.data ? String(k+1) : null).filter(Boolean).join(', ');
-      const vals = [fmtDataBR(d.data), DIAS_SEMANA_ABREV[diaSemanaISO(d.data)], String(d.vendas), String(d.itens), fmtBRL(d.fat), d.fb>0 ? fmtBRL(d.fb) : '-', d.fb>0 ? fmtX(d.fat/d.fb) : '-', marcas];
+      const vals = [fmtDataBR(d.data), DIAS_SEMANA_ABREV[diaSemanaISO(d.data)], String(d.vendas), String(d.itens), fmtBRL(d.fat), d.fb>0 ? fmtBRL(d.fb) : '-', d.fb>0 ? fmtX(d.fat/d.fb) : '-', unitMoney(unitRatio(d.fb,d.itens)), marcas];
       doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...INK);
       let x = M;
       colsD.forEach((c,ci)=>{ doc.text(pdfTxt(vals[ci]), c.a==='right' ? x+c.w-2 : x+2, y, {align:c.a}); x += c.w; });
@@ -3710,7 +3735,7 @@ async function mktGerarPdf(){
     if(y > H-20){ novaPagina(); }
     doc.setDrawColor(...AZUL); doc.setLineWidth(0.4); doc.line(M, y-3.6, M+CW, y-3.6);
     doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(...AZUL);
-    const totVals = ['Total','',String(t.vendas),String(t.itens),fmtBRL(t.fat),fmtBRL(t.fb),fmtX(t.roas),''];
+    const totVals = ['Total','',String(t.vendas),String(t.itens),fmtBRL(t.fat),fmtBRL(t.fb),fmtX(t.roas),unitMoney(t.custoItem),''];
     let xx = M; colsD.forEach((c,ci)=>{ doc.text(pdfTxt(totVals[ci]), c.a==='right' ? xx+c.w-2 : xx+2, y, {align:c.a}); xx += c.w; });
     y += 9;
 
@@ -3860,6 +3885,8 @@ async function renderVendasGeral(){
       ['Lucro Médio', agg.totals.lucroMedio, aggAnt.totals.lucroMedio, fmtBRL],
       ['Desconto Cupom', agg.totals.descontoCupom, aggAnt.totals.descontoCupom, fmtBRL],
     ];
+    const u=unitTiles(agg.totals,fbPeriodo(begin,end)), up=unitTiles(aggAnt.totals,fbPeriodo(pBegin,pEnd));
+    u.forEach(([l,v],i)=>tiles.push([l,v,up[i][1],unitMoney]));
     document.getElementById('vgKpis').innerHTML = tiles.map(([label,val],i)=>`
       <div class="kpi-tile">
         <div class="trend-badge" id="vgTrend${i}"></div>
